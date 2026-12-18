@@ -21,8 +21,8 @@ test('control-flow shells jump to the first real command inside the script', () 
 });
 
 test('file tools show the basename and an optional line range', () => {
-  assert.equal(toolDetail('read_file', { file_path: 'E:\\dsh\\cache\\temp\\tool-detail.js' }), 'tool-detail.js');
-  assert.equal(toolDetail('read', { file_path: 'E:\\dsh\\x\\tool-detail.js', offset: 24, limit: 7 }), 'tool-detail.js:24-30');
+  assert.equal(toolDetail('read_file', { file_path: 'C:\\temp\\tool-detail.js' }), 'tool-detail.js');
+  assert.equal(toolDetail('read', { file_path: 'C:\\temp\\tool-detail.js', offset: 24, limit: 7 }), 'tool-detail.js:24-30');
 });
 
 test('web fetch keeps the whole URL and only shortens very long ones', () => {
@@ -37,7 +37,7 @@ test('web fetch keeps the whole URL and only shortens very long ones', () => {
 
 test('search keywords are quoted, credentials stay masked, results stay whole words', () => {
   assert.equal(toolDetail('web_search', { query: 'openclaw 9.9 更新' }), '"openclaw 9.9 更新"');
-  assert.equal(toolDetail('grep', { pattern: 'narration', path: 'E:\\dsh\\dsh-plugins\\dsh-channel-core' }), '"narration" · dsh-channel-core');
+  assert.equal(toolDetail('grep', { pattern: 'narration', path: 'C:\\workspace\\dsh-channel-core' }), '"narration" · dsh-channel-core');
   assert.equal(toolDetail('pwsh', { command: 'npm pack --token=SUPERSECRETVALUE' }), 'npm pack --token=***');
   const prose  = '一二三四五 六七八九十 甲乙丙丁戊 己庚辛壬癸 子丑寅卯辰 巳午未申酉 戌亥天地玄黄 日月盈昃辰宿列张 寒来暑往秋收冬藏 闰余成岁律吕调阳 云腾致雨露结为霜';
   const detail = toolDetail('pwsh', { description: prose });

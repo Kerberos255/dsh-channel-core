@@ -34,7 +34,7 @@ Discord uses flat `/new`, `/stop`, `/status`, `/session`, `/answer`, `/prompt`, 
 
 ## Install
 
-Requires a compatible DSH host with the peer services in [package.json](package.json), and credentials for each channel you choose to enable.
+Requires DSH 0.3.0-rc.4 or a compatible newer host with the peer services in [package.json](package.json), and credentials for each channel you choose to enable.
 
 ```sh
 dsh plugin --profile desktop add github:Kerberos255/dsh-channel-core
