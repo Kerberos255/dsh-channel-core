@@ -9,7 +9,8 @@ import {routeKeys} from '../lib/routing.js';
 import {rotateTrustedDM} from '../lib/safe-rotate.js';
 import {isOwnerChannelSession} from '../lib/memory-access.js';
 
-function harness({extraScope=false,pending=false,seq=28}={}){
+function harness({extraScope=false,pending=false,seq=28,inboxPending=false,pendingDuringObservation=false}={}){
+ const inboxState={pending:inboxPending};
  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'dsh-binding-auto-'));
  const dreamText='confirmed dream report';
  fs.writeFileSync(path.join(cwd,'DREAMS.md'),dreamText);
@@ -34,8 +35,8 @@ function harness({extraScope=false,pending=false,seq=28}={}){
   store.putBinding(routeKeys(msg,other,true).bindingKey,{...msg,scope:other,sessionId:previous});
  }
  if(pending)store.claim({key:'receipt-key',requestId:'request-key',sessionId:previous,origin:{},payload:{x:1}});
- const query={async observeSession(id){return{header:{id,cwd,agentPreset:'agent'},projections:{values:{agentPreset:'agent'}},events:[{seq}], [Symbol.dispose](){} }}};
- const core={closed:false,store,configFile:{value:{sharedDM:true}},coordinator:{tails:new Map()},commandTasks:new Map(),ctx:{get(name){return name==='sessionQuery'?query:name==='agents'?{get(){return{status:'idle',inbox:{hasPending(){return false;}}};}}:name==='memoryDreaming'?memoryDreaming:null;}}};
+ const query={async observeSession(id){if(pendingDuringObservation&&id===previous)inboxState.pending=true;return{header:{id,cwd,agentPreset:'agent'},projections:{values:{agentPreset:'agent'}},events:[{seq}], [Symbol.dispose](){} }}};
+ const core={closed:false,store,configFile:{value:{sharedDM:true}},coordinator:{tails:new Map()},commandTasks:new Map(),ctx:{get(name){return name==='sessionQuery'?query:name==='agents'?{get(){return{status:'idle',inbox:{hasPending:inboxState.pending}};}}:name==='memoryDreaming'?memoryDreaming:null;}}};
  return {cwd,store,core,scope,key,previous,next,artifactHash,memoryRunId,memoryRow,close(){store.close();fs.rmSync(cwd,{force:true,recursive:true});}};
 }
 
@@ -90,5 +91,48 @@ test('revoked account owner invalidates historic source proof',async()=>{
   assert.equal(isOwnerChannelSession(h.store,h.previous,'owner'),true);
   h.store.setOwner('discord','bot-discord','somebody-else');
   assert.equal(isOwnerChannelSession(h.store,h.previous,'owner'),false);
+ }finally{h.close();}
+});
+
+test('old received receipt never blocks verified DM handoff',async()=>{
+ const h=harness({pending:true});
+ try{
+  h.store.db.prepare('UPDATE receipts SET created_at=? WHERE session_id=?').run(Date.now()-11*60_000,h.previous);
+  const result=await rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash});
+  assert.equal(result.rotated,true);
+  assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.next).n,2);
+ }finally{h.close();}
+});
+test('old uncertain receipt still blocks verified DM handoff',async()=>{
+ const h=harness({pending:true});
+ try{
+  h.store.db.prepare("UPDATE receipts SET status='uncertain',created_at=? WHERE session_id=?").run(Date.now()-30*60_000,h.previous);
+  await assert.rejects(rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash}),/未确认的渠道输入/);
+  assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.next).n,0);
+ }finally{h.close();}
+});
+test('active coordinator tail still blocks handoff when its received receipt is stale',async()=>{
+ const h=harness({pending:true});
+ try{
+  h.store.db.prepare('UPDATE receipts SET created_at=? WHERE session_id=?').run(Date.now()-11*60_000,h.previous);
+  h.core.coordinator.tails.set(h.previous,Promise.resolve());
+  await assert.rejects(rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash}),/仍有待处理输入/);
+ }finally{h.close();}
+});
+
+test('native boolean inbox.hasPending=true prevents channel switch',async()=>{
+ const h=harness({inboxPending:true});
+ try{
+  await assert.rejects(rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash}),/等待处理的输入/);
+  assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.previous).n,2);
+ }finally{h.close();}
+});
+
+test('new boolean pending input after native observation cancels final rebind',async()=>{
+ const h=harness({pendingDuringObservation:true});
+ try{
+  await assert.rejects(rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash}),/又开始处理新输入/);
+  assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.previous).n,2);
+  assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.next).n,0);
  }finally{h.close();}
 });

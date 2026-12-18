@@ -6,7 +6,7 @@ import { formatAskUserDraft,formatFinalWithQuotedDraft } from './final-format.js
 import { completedAskUserText } from '../../lib/answered-question.js';
 import { TERMINAL_GATEWAY_CODES } from '../../lib/discord-recovery.js';
 import { awaitDiscordStartup } from '../../lib/discord-startup.js';
-import { currentSelection, decodeModel, defaultEffort, describeSelection, effortChoices, modelChoices } from './model-commands.js';
+import { currentSelection, decodeModel, retainEffort, canonicalEffort, describeSelection, effortChoices, modelChoices } from './model-commands.js';
 
 // Discord 的"正在输入"提示约 10 秒后自动消失，所以按心跳刷新；上限是保险丝，
 // 防止异常回合把提示一直挂着。心跳失败只影响这个提示，绝不影响回复本身。
@@ -82,14 +82,16 @@ export async function createTransport({config,credentials,signal,receive,state,d
           if(interaction.commandName==='model'){
             const chosen=decodeModel(interaction.options.getString('model'));
             if(!chosen){await ephemeral(interaction,'请从列表里选一个模型。');return;}
-            const effort=defaultEffort(catalog,chosen.provider,chosen.model);
+            const oldSelection=currentSelection(catalog,await host.projections({sessionId},signal));
+            const effort=retainEffort(catalog,chosen.provider,chosen.model,oldSelection?.reasoningEffort);
             const result=await host.selectModel({sessionId,provider:chosen.provider,model:chosen.model,...(effort===undefined?{}:{reasoningEffort:effort})});
             await ephemeral(interaction,'已切换模型：'+(result?.selected?describeSelection(catalog,result.selected):chosen.provider+'/'+chosen.model)+'\n从下一次请求开始生效。');return;
           }
           const selection=currentSelection(catalog,await host.projections({sessionId},signal));
           if(!selection?.provider||!selection?.model){await ephemeral(interaction,'还不知道当前模型，先用 /model 选一个。');return;}
           if(!effortChoices(catalog,selection.provider,selection.model).length){await ephemeral(interaction,'当前模型 '+selection.model+' 没有公布可选的推理强度。');return;}
-          const effort=String(interaction.options.getString('effort'));
+          const effort=canonicalEffort(catalog,selection.provider,selection.model,String(interaction.options.getString('effort')));
+          if(effort===undefined){await ephemeral(interaction,'当前模型不支持这个推理强度。请从列表中选择。');return;}
           const result=await host.selectModel({sessionId,provider:selection.provider,model:selection.model,reasoningEffort:effort});
           await ephemeral(interaction,'推理强度已更新：'+describeSelection(catalog,result?.selected??{...selection,reasoningEffort:effort})+'\n从下一次请求开始生效。');return;
         }catch(error){await ephemeral(interaction,failure(error));return;}

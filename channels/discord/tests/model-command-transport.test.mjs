@@ -70,8 +70,8 @@ test('the transport registers flat commands and drives /model through the Host',
     const command = interaction({ commandName: 'model', strings: { model: 'deepseek-account/deepseek-flash' } });
     f.events.emit('interactionCreate', command);
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(seen, [{ sessionId: 'session-1', provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'max' }]);
-    assert.match(command.result().replied, /已切换模型：deepseek-account\/deepseek-flash（推理强度：最大）/u);
+    assert.deepEqual(seen, [{ sessionId: 'session-1', provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'off' }]);
+    assert.match(command.result().replied, /已切换模型：deepseek-account\/deepseek-flash（推理强度：关闭）/u);
   } finally { await f.transport.close(); }
 });
 
@@ -157,5 +157,23 @@ test('Discord think autocomplete and selection use the transport lifetime signal
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(choose.result().replied,/推理强度已更新/);
   assert.equal(seen.length,2);assert(seen.every(signal=>signal===stop.signal));
+ }finally{await f.transport.close();}
+});
+
+test('Discord /think normalizes mixed-case IDs and rejects unknown effort',async()=>{
+ const seen=[];
+ const f=await fixture({host:hostFixture({selectModel:async req=>{seen.push(req);return{selected:req};}})});
+ try{
+  for(const value of ['MAX','oFf']){
+   const command=interaction({commandName:'think',strings:{effort:value}});
+   f.events.emit('interactionCreate',command);
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.match(command.result().replied,/推理强度已更新/);
+  }
+  assert.deepEqual(seen.map(x=>x.reasoningEffort),['max','off']);
+  const bad=interaction({commandName:'think',strings:{effort:'unsupported'}});
+  f.events.emit('interactionCreate',bad);await new Promise(resolve=>setImmediate(resolve));
+  assert.match(bad.result().replied,/不支持这个推理强度/);
+  assert.equal(seen.length,2);
  }finally{await f.transport.close();}
 });

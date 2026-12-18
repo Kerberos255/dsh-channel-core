@@ -352,6 +352,7 @@ function discordProgressFixture(f,adapter){
  const off=f.bridge.register('discord','live',{throttleMs:1,coalesceProgress:true,...adapter});
  f.bridge.store.origin('discord-input',f.session.id,1,origin);
  const state=f.bridge.state(f.session.id,1);
+ state.originCache=undefined; // the fixture inserts the origin directly instead of through claimed()
  return {origin,state,off,registration:f.bridge.adapters.get(JSON.stringify(['discord','live']))};
 }
 

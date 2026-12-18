@@ -1,43 +1,89 @@
-# DSH 渠道与会话（Channel Core）
+# Channel Core for DeepSeek Harness
 
-[English](README.en.md) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [安全说明](SECURITY.md)
+[简体中文](README.zh-CN.md) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Security](SECURITY.md)
 
-一个插件接入 **Discord 与飞书（Lark）**，统一处理消息、原生 DSH Session 绑定、身份核验、进度显示及主动投递。
+**One plugin for Discord and Feishu/Lark channels**, with shared session routing, verified owner identity, reliable message delivery, and progress/status integration.
 
-## 主要功能
+## Features
 
-- **连接与恢复**：两渠道独立配置和连接；断线时优先使用 SDK 原生重连，持续故障再限速恢复，并可刷新网络代理配置，无需重启 DSH。
-- **会话与权限**：已核验的主人私聊可按配置跨渠道共用原生 Session；群聊和帖子使用持久绑定、允许列表和独立权限边界。
-- **可靠投递**：入站去重、按会话顺序处理、持久发送队列，以及送达不确定时避免盲目重发。
-- **交互体验**：流式进度、Ask User、模型切换及 `/new`、`/status`、`/session` 等渠道命令；飞书 CardKit 支持有序更新、终态灰色脚标、状态回收与异常恢复。CardKit 刷新间隔最低可设为 300 ms（默认 750 ms），兼容 Patch 模式独立保底 1200 ms。
-- **主动发送**：`channel_send` 可向当前 Session 已授权的渠道目标发送文字，或向飞书发送工作区内图片/文件；也支持由可信任务调用内部发送接口。飞书将模型主动发送标记为青绿色「已发送」，与普通最终回复的绿色「已完成」区分，不会合并不同正文。
-- **任务与记忆**：`/new` 安全迁移旧 Session 的活动定时任务；按条件支持会话日志轮转。配合记忆插件，已持久绑定的群聊/帖子可以共享同工作区记忆。
+- Discord and Feishu adapters live in the same package with independent credentials and connection lifecycles.
+- Map verified direct messages from the same owner to a shared **native DSH session** when explicitly configured.
+- Durable inbound receipts, serialized session admission, and native steer/queue/interrupt handling avoid replaying messages.
+- Native Ask User interactions and progress/status integration preserve conversational continuity.
+- Owner verification guards personal-memory access and cross-channel session transitions.
 
-## 安装和配置
+## Proactive outbound messaging
+
+Channel Core supports agent-initiated outbound messages without a preceding inbound message. The only model-facing channel tool, `channel_send({ text?, imagePath?, filePath?, bindingId?, idempotencyKey? })`, sends to the current native Session's existing and currently authorized Feishu or Discord destination. It has no archive search/read actions or news-specific tools. The trusted host API `ctx.channelCore.sendToBoundSession({ sessionId, text, idempotencyKey, bindingId?, source? })` remains available to schedulers and other plugins; `outboundTargets(sessionId)` returns eligible binding IDs without exposing recipient IDs.
+
+- **Tool scope:** One call sends text, one Feishu image or one Feishu file. File paths must be within the current workspace and are uploaded as media, not sent as a Markdown path. To persist scheduled output to conversation history, use native DSH Schedule bound to the relevant Session.
+- **Scope:** A session can send only to its own eligible bindings. Multiple bindings require an explicit `bindingId`; arbitrary recipient IDs and cross-session delivery are not accepted. Group allowlists and current DM/owner permission are checked again on send.
+- **Delivery:** Uses the existing durable outbox and platform send adapters, with state `pending`, `sent`, `failed`, or `uncertain`. Reusing a stable idempotency key does not send the same message twice. A potentially delivered but unacknowledged message is **not** blindly retried.
+- **Automation:** Jobs can call `channel_send` after creating a report (e.g. a scheduled financial report), or trusted plugins can call `sendToBoundSession` directly. This does **not** automatically broadcast every scheduled result, and it does not grant an agent permission to send to arbitrary accounts.
+- **Testing:** `npm test` runs dependency-free public regressions. `npm run test:host` runs the broader integration suite inside a configured DSH developer environment with host peer dependencies. Live Feishu/Discord delivery has been separately exercised locally; CI cannot verify third-party credentials.
+
+## Streaming, Ask User and commands
+
+Discord streams thinking, draft and tool activity in a rolling progress message. Committed interim text can appear as a native blockquote in the completed message, separate from the final answer; unpublished/private reasoning is not promoted to public draft text. Live previews show 📝 without artificial section names.
+
+Feishu supports CardKit component streaming with an IM-card fallback. Draft and thinking have independent visibility switches; disabling thinking does not hide public draft text. Completed turns may retain a collapsed 📝 过程记录 panel when enabled. Refresh limits and optional runtime footers are channel-specific.
+
+On both channels, a submitted Ask User question becomes a read-only receipt of the question and selected or custom answer, with interactive controls removed. Previously committed context remains visible and is not re-sent as a duplicate answer.
+
+Discord uses flat `/new`, `/stop`, `/status`, `/session`, `/answer`, `/prompt`, `/model`, `/think` commands. Feishu supports text `/new`, `/stop`, `/status`, `/session`, `/answer`, `/model` (also `/models`), `/think`. Send `/model` without arguments to list available models; use `/model provider/model` to switch. Model selection is constrained to available models and takes effect from the next turn; ambiguous provider selections present candidates.
+
+## Install
+
+Requires a compatible DSH host with the peer services in [package.json](package.json), and credentials for each channel you choose to enable.
 
 ```sh
 dsh plugin --profile desktop add github:Kerberos255/dsh-channel-core
 ```
 
-将 `desktop` 换成实际 Profile。安装或更新后重启 DSH，然后打开 **设置 → 插件 → 渠道与会话**：
+Use your DSH profile name. Pin an installation to a Git commit if reproducibility is required. Restart DSH after installing or updating code.
 
-1. 配置 Discord 和/或飞书凭证、允许的用户及群聊范围。
-2. 明确主人身份确认方式；只有通过准入规则的私聊才有资格认领主人。
-3. 按需关联跨渠道私聊 Session，并分别设置进度、草稿与通知。两渠道设置页支持后台刷新时保留未保存的输入。
-4. 在实际渠道发送测试消息，核对收发和进度。
+## Quick start
 
-## 常用命令与发送
+1. Open **Settings → Plugins → Channels & Sessions**.
+2. Configure the **Discord** and/or **Feishu** tab, platform credentials, and allowed users/channels. A valid connection alone does not authorize message delivery.
+3. Review the owner-identification mode in each channel. Automatic first-DM owner claim occurs only after the incoming message passes channel allow rules; manual owner selection is available.
+4. Optional: link owner accounts when you want **the same live DSH session** across channels. Sharing verified long-term memory does not require sharing a session.
+5. Send a test DM and check the bound workspace, session, and progress output.
 
-- 两渠道支持 `/new`、`/stop`、`/status`、`/session`、`/answer`、`/model`、`/think`、`/reason`；飞书也支持 `/models`。
-- `/new` 会在满足安全条件时迁移**活动**定时任务，再归档旧 Session；已失活的一次性任务不会重新创建。`/session` 仅切换会话，不迁移任务。
-- 使用原生 DSH Schedule 让定时任务结果进入会话历史。需要主动投递时调用 `channel_send`；只能发送到当前 Session 的有效绑定，不能指定任意外部收件人。
-- 飞书图片支持 PNG/JPEG/GIF/WebP（不超过 10 MiB）；普通文件不超过 30 MB，且必须在当前工作区。发送本地路径文本不等于真正上传附件。
+## Security and operational boundaries
 
-## 安全与限制
+A channel owner is verified per bot account; group conversations and unverified users must not inherit personal-memory authority. Session mapping decisions are audited and cannot silently reuse sessions from another workspace. The native Host manages agent execution, cancellations, jobs, and saved histories. The plugin keeps independent delivery and receipt state, not a second model engine.
 
-- **群聊共享记忆可能在回复中披露私人事实。** 请只允许可信群接入；未核验的其他人私聊仍隔离。
-- 群聊可按开关展示**公开正文草稿**，但模型的私人推理仅对已核验主人私聊开放。
-- 停用的渠道不会自动恢复连接；断网恢复受平台、网络和当前消息处理状态影响。CI 测试不能替代真实消息往返。
-- 凭证、会话数据库和日志应留在本地。具体依赖及兼容声明以 [package.json](package.json) 为准。
+Settings and channel files are local to DSH; do not upload credentials, binding databases, or historical messages. Source template: [config.example.json](config.example.json).
 
-测试：`npm test`；宿主集成：`npm run test:host`。配置参考 [config.example.json](config.example.json)，变更历史见 [CHANGELOG.md](CHANGELOG.md)，许可见 [LICENSE](LICENSE)。
+## Testing and related projects
+
+Run `npm test` for portable regressions. **A green CI run does not prove live Discord, Feishu, or network authentication.** Verify actual bot delivery and UI interactions in your own host.
+
+Related: [Status Cards](https://github.com/Kerberos255/dsh-status-cards) · [Dream & Memory](https://github.com/Kerberos255/dsh-memory-dreaming) · [Lossless Context](https://github.com/Kerberos255/dsh-lossless-context).
+
+MIT licensed. See [LICENSE](LICENSE). Historical release notes: [CHANGELOG.md](CHANGELOG.md).
+
+## Optional task notifications
+
+Channel Core's **General & Sessions → Task notifications** option is off by default. Enabling it reveals a notification-channel selector (None, Feishu, or Discord), limited to channels enabled and configured in the current host. A failed scheduled task may send a brief alert to the verified owner's DM, never to an arbitrary chat. Recipient resolution follows the current authorized channel binding, rather than storing a Session ID, so normal `/new` and archived-session handoffs do not require reconfiguration. If there is no uniquely authorized owner destination, nothing is sent. Alert delivery uses the existing durable channel queue and stable idempotency keys; an unavailable host cannot guarantee alerts during downtime.
+
+Other plugins remain independent: they can optionally emit `dsh/task-alert` with a trusted task identifier, task kind, source and terminal state after persisting the failure. Channel Core handles selection, authorization, and delivery. Dream emits this event only on a scheduled workflow's first transition to `failed`; manual runs and successful/empty runs remain silent. Payloads exclude private conversation text, model errors and memory artifacts. No channel plugin is required to run Dream.
+
+## Sending ordinary files to Feishu
+
+The existing Session-scoped `channel_send` tool also supports `{filePath:"_scratch/report.pdf"}` to send an **actual downloadable Feishu file attachment**. Supported formats include PDF, Word, Excel, PowerPoint, ZIP, 7z, RAR, TXT, CSV, Markdown, JSON and related document formats (max 30 MB per file). Images continue to use `imagePath`.
+
+Files are restricted to the current authorized Session workspace, validated by canonical path and content signature, and fingerprinted with SHA-256 both before queuing and delivery. Existing binding authorization, outbound idempotency, and uncertain-delivery safeguards apply. One call sends one attachment. Native file messages do not carry captions: send any explanatory text separately.
+
+## Sending images to Feishu
+
+The Session-scoped `channel_send` model tool supports `{imagePath:"..."}` for a **real outbound Feishu image**. The image must be a PNG/JPEG/GIF/WebP inside the current DSH workspace, at most 10 MiB. The adapter validates canonical paths, file magic and SHA-256, then lets the Feishu SDK upload the media and send a native image message; a Markdown `![image](local-path)` reference alone does **not** send a picture. Existing Session binding authorization and durable idempotency continue to apply.
+
+Feishu CardKit final replies retry closing/updating **the same existing card** once when the initial terminal edit fails. The delivery ledger keeps ambiguous failures as `uncertain` rather than blindly sending a duplicate, and `channel.final-delivered` / `channel.final-delivery-failed` diagnostics make stuck progress easier to investigate.
+
+## Native Session scheduling and outbound records
+
+The global `channel_send` tool only delivers messages; it does not offer news history tools, outbound archive queries, or news system prompt injection. A private transport ledger retains delivery state, remote IDs and idempotency keys to avoid duplicates.
+
+To retain recurring results in a native Session, use the Host's built-in DSH Schedule bound to that Session. Each run creates a normal model turn and its reply becomes part of the ordinary Session history. This incurs a model call, unlike zero-LLM direct pushes; historical search uses standard Session / LCM abilities rather than a bespoke news tool.

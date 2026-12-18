@@ -1,64 +1,12 @@
 # Changelog · Channel Core
 
-## 0.6.6 · 2026-11-21
-
-- Prevent Feishu card-state exhaustion by reclaiming abandoned 24-hour state, retiring linked question-card records together, and cleaning transient state after final delivery.
-- Recognize Feishu CardKit permission business errors with bounded cooldown/retry rather than repeated failing calls. If the final text update succeeds but remote stream close remains unconfirmed, report the uncertainty and continue delivering remaining cards.
-- Distinguish model `channel_send` deliveries with a turquoise **已发送 / Sent** card header, while native turn completions remain green **已完成 / Completed**. Preserve both distinct messages without speculative deduplication.
-- Let Feishu CardKit progress use a configurable **300 ms minimum** (750 ms default); protect the legacy Patch path at **1200 ms minimum**, including fallback, without slowing final answers, Ask User retirement or segment closure.
-- Keep settings save/validation errors visible in a sticky action bar; avoid false unsaved-change warnings for list whitespace and equivalent numeric input. Rebuild the bundled client.
-- Include expanded regressions for long messages, Steer boundaries, CardKit capacity/circuit breaker, safe fallback, progress cadence, and settings interactions.
-
-## 0.6.5 · 2026-11-21
-
-- Serialize Feishu CardKit operations, coalesce obsolete progress frames, guard Steer boundaries, and avoid reporting unconfirmed stream closure as success.
-- Add bounded recovery after transient CardKit failures and configure per-client streaming display behavior.
-- Show subdued, escaped, divider-separated footers only on final Feishu cards; keep Discord footer formatting independent of Feishu markup.
-- Preserve unsaved edits during channel-settings refresh, keep conditional sections stable, and reveal invalid fields inside collapsed groups.
-- Keep sequential Feishu Ask User questions on distinct cards so old actions cannot invalidate the latest question.
-
-- Add read-only group/thread memory provenance checks using durable Discord/Feishu bindings and receipts; reject mixed private/group histories. Owner-DM identity verification is unchanged.
-- Cooperating memory plugins can share workspace memories with group sessions. Channel admission controls remain independent and group replies may disclose memory facts.
-- Permit public text drafts in group/thread progress and committed Feishu process cards when enabled; preserve private reasoning as verified-owner-DM-only, with streaming and final-delivery regressions.
-- Enable group/thread public text drafts and Feishu retained public process cards when the channel draft setting is on; never expose private reasoning to groups or unverified DMs.
-
+This file holds historical behavior notes formerly embedded in README. For current setup and behavior, start with [README.md](README.md) or [简体中文](README.zh-CN.md).
 
 ## 0.6.4
 
-- Pass the channel lifetime signal to native Session projection reads, fixing Feishu `/model` and `/think` on DSH rc.5 and both Discord `/think` call sites.
-- Accept Feishu `/models` as an authorized alias of `/model`; listing starts no LLM turn. Cancelled lookups cannot apply a model selection.
-- Add signal, cancellation, authorization, and transport regressions. Keep default CI independent of DSH peers, and make the SDK-backed network fixture use project dependencies and temporary directories.
-
-
-This file holds historical behavior notes formerly embedded in README. For current setup and behavior, start with [简体中文](README.md) or [English](README.en.md).
-
-## 0.6.3
-
-- Every incoming channel message now starts with a local date prefix (`[2026-10-27 周二 11:30] text`), derived from the channel's own timestamp in the machine's time zone. The model has no clock and the Host runtime context carries no time, so it used to infer dates from content and get them wrong. The prefix sits at the front of the newest message only, which leaves the cached prompt prefix untouched; command messages are never stamped and the idempotency payload stays exactly as received.
-
-## 0.6.2
-
-- Removed the Discord `/prompt` slash command. It only existed to send a message without mentioning the bot, and `requireMention` already defaults to off for allowlisted groups, so it was redundant.
-- Added `/reason` on both channels to toggle the "show thinking" setting (`streaming.progress.narration`) from chat. It edits the same value the plugin page owns; saving is a connection-level change, so the channel reconnects briefly.
-- Discord command registration now syncs instead of only creating: a command removed from the list (such as `/prompt`) is deleted from the application rather than staying visible forever.
-
-## 0.6.1
-
-- Fixed: the Host Session query is asynchronous. Rotation now awaits `observeSession` instead of reading a Promise, which had silently produced an undefined `cwd` and would have created successor Sessions in the wrong workspace. An unreadable header now fails closed and cools the Session down instead of falling back to a default path.
-- A `/new` that leaves any task unmigrated no longer switches the binding or archives the old Session; it reports `migration-incomplete` and keeps everything where it was.
-- When deleting an old task fails, the newly created copy is removed, because two live tasks would run the same side-effecting script twice. Only an unrecoverable state is reported as duplicate risk.
-- `schedule.delete()` results are checked: `deleted:false` is recorded as absent rather than as a successful migration, and a create without a confirmed id is never counted as success.
-- `rebindScope` accepts the expected binding revisions and performs a per-row compare-and-set inside the transaction, rolling back the whole move if anything changed concurrently.
-- Automatic rotation no longer archives Sessions without a channel binding. A binding-less Session may be a desktop, CLI or third-party Session and the plugin cannot distinguish them, so such Sessions are only reported.
-
-## 0.6.0
-
-- `/new` now migrates the active Scheduler tasks of the old Session to its successor and archives the old Session strictly, instead of leaving the tasks behind and detached. Admission rejects a busy Session, a pending question, an unconfirmed inbound message, or a task firing within 90 seconds; migration creates before deleting so an interruption cannot lose a task; `inactive` tasks are never recreated; an uncertain create stops the run instead of retrying.
-- Retired routes are recorded in `route_history`, and outbound delivery falls back to them when a Session no longer owns a binding. The fallback requires an identical `binding_key` and scope and re-runs every existing permission check; it preserves a route, it does not grant a new one.
-- Added automatic Session-log rotation driven by file size, with quiet-condition checks, per-Session failure cooldown, and owner DMs left to LCM. Channel Sessions rotate by migrating and archiving; Sessions without a binding get a successor and an archived predecessor.
-- Fixed: the Workspace registry is resolved as `workspaceRegistry` (the package name `workspace` is not a service). The previous name made archiving throw after tasks had already migrated, so `/new` reported failure although the binding had already moved.
-- `channel_send` now documents `bindingId` as optional and reports a wrong id as "omit it and retry" with the available bindings, instead of "no authorized binding" — that message made a model look for another delivery route.
-- Ask User diagnostics gained enumerated `reason`, `stage`, `ageSeconds` and `questionVersion`, and a card that is never published now fails fast instead of leaving the request waiting for the ten-minute timeout.
+- Pass the channel lifetime signal to native Session projection reads, fixing Feishu `/model` and `/think` on DSH rc.5 and the same Discord `/think` calls.
+- Accept Feishu `/models` as an authorized alias of `/model`; listing does not start an LLM turn. Aborted model reads cannot apply a selection.
+- Add regressions for native signal requirements, command routing, cancellation, and Discord reasoning autocomplete.
 
 ## 0.5.4
 

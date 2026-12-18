@@ -82,3 +82,31 @@ export function describeSelection(catalog, selection) {
   const effortName = effort === undefined ? '默认' : entry?.reasoning?.efforts?.find(item => item.id === effort)?.name ?? effort;
   return `${selection.provider}/${selection.model}（推理强度：${effortName}）`;
 }
+
+/** Match effort IDs case-insensitively, returning the exact published ID. */
+export function canonicalEffort(catalog, provider, model, input) {
+  if (typeof input !== 'string') return undefined;
+  const desired = input.trim().toLowerCase();
+  if (!desired) return undefined;
+  return effortChoices(catalog, provider, model).find(choice => choice.value.toLowerCase() === desired)?.value;
+}
+
+/** Keep the current reasoning effort where supported, otherwise use the nearest
+ * known intensity (ties lower), or the target model's published default.
+ */
+export function retainEffort(catalog, provider, model, previousEffort) {
+  const fallback = defaultEffort(catalog, provider, model);
+  if (typeof previousEffort !== 'string') return fallback;
+  const current = previousEffort.trim().toLowerCase();
+  const exact = canonicalEffort(catalog, provider, model, current);
+  if (exact !== undefined) return exact;
+  const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const currentRank = levels.indexOf(current);
+  if (currentRank <= 0) return fallback;
+  const ranked = effortChoices(catalog, provider, model)
+    .map(choice => ({ id: choice.value, rank: levels.indexOf(choice.value.toLowerCase()) }))
+    .filter(choice => choice.rank > 0)
+    .sort((left, right) =>
+      Math.abs(left.rank - currentRank) - Math.abs(right.rank - currentRank) || left.rank - right.rank);
+  return ranked[0]?.id ?? fallback;
+}

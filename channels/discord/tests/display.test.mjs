@@ -123,7 +123,7 @@ test('native usage projections provide real model, context window, token and cac
 
 test('missing provider usage never shows fabricated tokens or cache values',async()=>{
  const {readSessionMetrics}=await import('../../../lib/channel-components.js');
- const ctx={sessionController:{projections:async()=>({values:{tokenUsage:{uncachedInputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}}}),modelCatalog:async()=>({default:{provider:'deepseek',model:'flash'}})},get:()=>undefined};
+ const ctx={sessionController:{projections:async()=>({values:{tokenUsage:{uncachedInputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}}})},get:name=>name==='modelController'?{catalog:async()=>({default:{provider:'deepseek',model:'flash'}})}:undefined};
  const stats=await readSessionMetrics(ctx,'session');
  assert.equal(stats.model,'deepseek/flash');
  assert(!Object.hasOwn(stats,'inputTokens'));

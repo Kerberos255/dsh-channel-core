@@ -217,3 +217,30 @@ test('field mapping covers every reproducible kind', () => {
   assert.equal(isExpiredOneShot({ kind: 'cron' }), false);
   assert.equal(isExpiredOneShot({ kind: 'at', at: '2000-01-01T00:00:00Z' }), true);
 });
+
+test('old rejected receipts no longer block /new or erase deduplication evidence',async()=>{
+ const f=fixture({tasks:[]});
+ const old=Date.now()-48*60*60*1000;
+ f.store.db.prepare('INSERT INTO receipts VALUES(?,?,?,?,?,?,?)').run('old-key','old-request',previous,'digest','received','{}',old);
+ const outcome=await run(f);
+ assert.equal(outcome.archived.ok,true);
+ assert.equal(f.store.db.prepare('SELECT session_id FROM bindings').get().session_id,next);
+ assert.equal(f.store.db.prepare('SELECT status FROM receipts WHERE key=?').get('old-key').status,'received');
+});
+
+test('fresh, ambiguous and actually running inbound work still block /new',async()=>{
+ for(const [status,ageMs] of [['received',0],['uncertain',48*60*60_000],['admitting',48*60*60_000]]){
+  const f=fixture({tasks:[]});
+  f.store.db.prepare('INSERT INTO receipts VALUES(?,?,?,?,?,?,?)')
+   .run('check-'+status,'id-'+status,previous,'digest',status,'{}',Date.now()-ageMs);
+  await assert.rejects(run(f),{code:'pending-input'});
+  assert.equal(f.store.db.prepare('SELECT session_id FROM bindings').get().session_id,previous);
+  f.store.close();
+ }
+ const running=fixture({tasks:[]});
+ running.core.coordinator={tails:new Map([[previous,Promise.resolve()]])};
+ running.store.db.prepare('INSERT INTO receipts VALUES(?,?,?,?,?,?,?)')
+  .run('old-running','request-running',previous,'digest','received','{}',Date.now()-48*60*60_000);
+ await assert.rejects(run(running),{code:'pending-input'});
+ assert.equal(running.store.db.prepare('SELECT session_id FROM bindings').get().session_id,previous);
+});

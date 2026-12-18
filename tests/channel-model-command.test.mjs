@@ -25,7 +25,7 @@ test('Feishu text model command lists real models and switches only valid choice
  assert.match(rejected,/未找到/);assert.equal(writes.length,0);
  const ok=await channelModelCommand(controller,'s1','model','p/alpha');
  assert.match(ok,/从下一次请求开始生效/);
- assert.deepEqual(writes,[{sessionId:'s1',provider:'p',model:'alpha',reasoningEffort:'low'}]);
+ assert.deepEqual(writes,[{sessionId:'s1',provider:'p',model:'alpha',reasoningEffort:'off'}]);
 });
 test('Feishu /think presents only published efforts and never accepts arbitrary values',async()=>{
  const {controller,writes}=host();
@@ -145,4 +145,42 @@ test('ChannelCore forwards its command lifetime to the native model projection',
  assert.equal(seen[0].signal,stop.signal);
  assert.deepEqual(seen[0].request,{sessionId:'session-model'});
  assert.match(replies[0].text,/可选模型/);
+});
+
+test('Feishu /think is case-insensitive but sends the published canonical ID',async()=>{
+ const {controller,writes}=host();
+ for(const input of ['MAX','MaX',' max ','LoW','OFF']){
+  assert.match(await channelModelCommand(controller,'s1','think',input),/已更新/);
+ }
+ assert.deepEqual(writes.map(row=>row.reasoningEffort),['max','max','max','low','off']);
+ assert.match(await channelModelCommand(controller,'s1','think','Ultra'),/不可用/);
+ assert.equal(writes.length,5);
+});
+
+test('model switch retains a compatible effort and never carries unsupported IDs',async()=>{
+ const altered={groups:[{id:'p',models:[
+  {id:'source',reasoning:{efforts:[{id:'low',name:'Low'},{id:'high',name:'High'}]}},
+  {id:'match',reasoning:{defaultEffort:'off',efforts:[{id:'off',name:'Off'},{id:'HIGH',name:'High'}]}},
+  {id:'no-reasoning'},
+  {id:'fallback',reasoning:{defaultEffort:'low',efforts:[{id:'low',name:'Low'}]}}
+ ]}]};
+ const selection={provider:'p',model:'source',reasoningEffort:'high'},writes=[];
+ const controller={modelCatalog:async()=>altered,projections:async()=>({values:{modelSelection:{next:selection}}}),
+   selectModel:async value=>{writes.push(value);return{selected:value};}};
+ await channelModelCommand(controller,'s','model','p/match');
+ await channelModelCommand(controller,'s','model','p/no-reasoning');
+ await channelModelCommand(controller,'s','model','p/fallback');
+ assert.equal(writes[0].reasoningEffort,'HIGH');
+ assert.equal('reasoningEffort' in writes[1],false);
+ assert.equal(writes[2].reasoningEffort,'low');
+});
+
+test('Feishu command failures are captured by channel diagnostics',async()=>{
+ const records=[],runtime=Object.create(ChannelRuntime.prototype);
+ Object.assign(runtime,{closed:false,provider:'feishu',lastEventAt:null,diagnostic:(...args)=>records.push(args),
+ core:{store:{setOwner(){}},command:async()=>{throw Object.assign(new Error('refused'),{code:'pending-input'});}},
+ sessionContext:async()=>({create:{},scope:{workspaceId:'test'}})});
+ const cfg={accountId:'test',ownerMode:'manual',ownerUserId:'owner',dmPolicy:'all',allowedUsers:['owner'],allowGroups:false,groupPolicy:'allowlist',allowedGroups:[],requireMention:false,autoCollectGroups:false,inputMode:'inherit'};
+ await assert.rejects(runtime.receive({provider:'feishu',accountId:'test',kind:'dm',conversationId:'chat',userId:'owner',messageId:'id',text:'/new'},cfg,{},new AbortController().signal),{code:'pending-input'});
+ assert(records.some(([level,event,detail])=>level==='error'&&event==='channel.receive-failed'&&detail.code==='pending-input'));
 });

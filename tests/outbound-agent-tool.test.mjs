@@ -17,7 +17,7 @@ test('channel_send is the only model-facing channel tool; no news history or pro
  const {tool,calls}=registered();
  assert.equal(tool.name,'channel_send');
  assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
- ['text','imagePath','filePath','bindingId','idempotencyKey'].sort());
+ ['text','textPath','imagePath','filePath','bindingId','idempotencyKey'].sort());
  assert(!/新闻|归档|历史|list|read/.test(tool.description));
  await assert.rejects(tool.execute({action:'list'},exec));
  assert.equal(calls.length,0);

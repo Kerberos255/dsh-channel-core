@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentSelection, decodeModel, defaultEffort, describeSelection, effortChoices, encodeModel, modelChoices } from '../model-commands.js';
+import { currentSelection, decodeModel, defaultEffort, describeSelection, effortChoices, encodeModel, modelChoices, canonicalEffort, retainEffort } from '../model-commands.js';
 
 const catalog = {
   default: { provider: 'deepseek-account', model: 'deepseek-flash' },
@@ -68,4 +68,21 @@ test('default effort and description follow the catalog', () => {
   assert.equal(describeSelection(catalog, { provider: 'deepseek-account', model: 'deepseek-flash' }), 'deepseek-account/deepseek-flash（推理强度：默认）');
   assert.equal(describeSelection(catalog, { provider: 'deepseek-account', model: 'deepseek-flash', reasoningEffort: 'weird' }), 'deepseek-account/deepseek-flash（推理强度：weird）');
   assert.equal(describeSelection(catalog, undefined), '未知模型');
+});
+
+test('reasoning strength retention uses canonical IDs and closest supported level',()=>{
+ const c={groups:[{id:'p',models:[
+  {id:'mixed',reasoning:{defaultEffort:'low',efforts:[{id:'LOW',name:'Low'},{id:'max',name:'Max'}]}},
+  {id:'only-default',reasoning:{defaultEffort:'auto',efforts:[{id:'auto',name:'Auto'}]}},
+  {id:'no-reasoning'}
+ ]}]};
+ assert.equal(canonicalEffort(c,'p','mixed',' lOw '),'LOW');
+ assert.equal(retainEffort(c,'p','mixed','LOW'),'LOW');
+ assert.equal(retainEffort(c,'p','mixed','high'),'LOW');
+ assert.equal(retainEffort(c,'p','mixed','xhigh'),'max');
+ assert.equal(retainEffort(c,'p','mixed','medium'),'LOW');
+ assert.equal(retainEffort(c,'p','mixed','off'),'low');
+ assert.equal(retainEffort(c,'p','only-default','max'),'auto');
+ assert.equal(retainEffort(c,'p','no-reasoning','max'),undefined);
+ assert.equal(retainEffort(c,'p','mixed','unexpected'),'low');
 });

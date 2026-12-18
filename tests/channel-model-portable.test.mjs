@@ -6,7 +6,7 @@ const catalog={groups:[{id:'go',name:'Go',models:[{id:'flash',name:'Flash',reaso
 function host(){const writes=[];return{writes,controller:{modelCatalog:async()=>catalog,projections:async()=>({values:{modelSelection:{next:{provider:'go',model:'flash',reasoningEffort:'low'}}}}),selectModel:async data=>{writes.push(data);return{selected:data};}}};}
 test('single-model provider shorthand changes only that model',async()=>{
  const a=host();const msg=await channelModelCommand(a.controller,'s','model','go');
- assert.match(msg,/已切换模型/);assert.deepEqual(a.writes,[{sessionId:'s',provider:'go',model:'flash',reasoningEffort:'max'}]);
+ assert.match(msg,/已切换模型/);assert.deepEqual(a.writes,[{sessionId:'s',provider:'go',model:'flash',reasoningEffort:'low'}]);
 });
 test('multi-model provider and unknown id do not mutate the Session',async()=>{
  const a=host();const msg=await channelModelCommand(a.controller,'s','model','other');
