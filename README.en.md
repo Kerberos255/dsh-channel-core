@@ -11,7 +11,7 @@ Connect **Discord and Feishu/Lark** to native DSH sessions with shared message r
 - **Reliable delivery:** Deduplicated inbound receipts, serialized session admission, durable outbound records and no blind resend of uncertain deliveries.
 - **Interaction:** Streaming progress, Ask User, model selection and channel commands including `/new`, `/status` and `/session`. Feishu CardKit supports ordered updates, subdued final footers, stale-state cleanup and transient-failure recovery. Its progress refresh supports a 300 ms minimum (750 ms default); legacy Patch updates retain a separate 1200 ms minimum.
 - **Outbound messaging:** `channel_send` sends text to authorized bindings of the current session, and Feishu images/files from its workspace. Trusted jobs may use the host API. Feishu labels model-initiated sends with a turquoise **已发送** ("Sent") header, distinct from the green **已完成** ("Completed") header of an ordinary turn; distinct messages remain intact.
-- **Schedules and memory:** `/new` safely migrates active scheduled tasks; eligible sessions support log rotation. Durably bound groups/threads can share workspace memory through compatible memory plugins.
+- **Schedules and memory:** `/new` safely migrates active scheduled tasks. Verified channel session rotation is owned by LCM (the legacy Channel Core log rotation is off by default); durably bound groups/threads can share workspace memory through compatible memory plugins.
 
 ## Install and configure
 

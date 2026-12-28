@@ -1004,21 +1004,21 @@ test('Feishu channel_send uses turquoise 已发送, distinct from native green �
   const scheduleCard=f.calls.filter(call=>call.type==='send').at(-1).body.card;
   assert.equal(scheduleCard.header.title.content,'Agent · 已完成');
   assert.equal(scheduleCard.header.template,'green');
-  assert.equal(card({agentName:'Agent',channelSend:true,final:false,status:'thinking',text:'进行中'}).header.title.content,'Agent · 正在思考');
-  assert.equal(card({agentName:'Agent',channelSend:true,final:true,status:'failed',text:'发送失败'}).header.template,'red');
-  assert.notEqual(card({agentName:'Agent',channelSend:true,final:true,status:'failed',text:'发送失败'}).header.title.content,'Agent · 已发送');
+  assert.equal(card({agentName:'助手',channelSend:true,final:false,status:'thinking',text:'进行中'}).header.title.content,'助手 · 正在思考');
+  assert.equal(card({agentName:'助手',channelSend:true,final:true,status:'failed',text:'发送失败'}).header.template,'red');
+  assert.notEqual(card({agentName:'助手',channelSend:true,final:true,status:'failed',text:'发送失败'}).header.title.content,'助手 · 已发送');
  }finally{await t.close();}
 });
 
 test('long channel_send final cards preserve the sent label, color and every text character',()=>{
  const streaming=schema.validate({streaming:{mode:'progress',cardEngine:'patch'}}).streaming;
- const body={agentName:'Agent',status:'completed',final:true,channelSend:true,text:'正文'.repeat(5200)};
+ const body={agentName:'助手',status:'completed',final:true,channelSend:true,text:'正文'.repeat(5200)};
  const cards=finalCards(body,streaming);
  assert(cards.length>1,'test must cover split cards');
- assert(cards.every(value=>value.header.template==='turquoise'&&value.header.title.content.startsWith('Agent · 已发送')));
+ assert(cards.every(value=>value.header.template==='turquoise'&&value.header.title.content.startsWith('助手 · 已发送')));
  assert.equal(cards.map(value=>value.body.elements[0].content).join(''),body.text);
  const ordinary=finalCards({...body,channelSend:false},streaming);
- assert(ordinary.every(value=>value.header.template==='green'&&value.header.title.content.startsWith('Agent · 已完成')));
+ assert(ordinary.every(value=>value.header.template==='green'&&value.header.title.content.startsWith('助手 · 已完成')));
 });
 
 

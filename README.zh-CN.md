@@ -35,7 +35,9 @@ Discord 提供平铺的 `/new`、`/stop`、`/status`、`/session`、`/answer`、
 
 ## 安装与兼容性
 
-要求 DSH `0.3.0-rc.4` 或更新兼容版本提供原生会话、频道和插件服务；具体 peer 依赖见 [package.json](package.json)。
+要求 DSH 提供原生会话、频道和插件服务；具体 peer 依赖见 [package.json](package.json)。
+
+当前兼容基线为 DSH `0.4.0-rc.1`（Node.js 24+）。工作区通过官方 `workspaceRegistry.resolveByPath` 与多目录环境模型解析，不再依赖已移除的 `Workspace.path`；渠道会话自动轮转由 LCM 统一负责，Channel Core 的 `/new` 仍负责迁移定时任务。
 
 ```sh
 dsh plugin --profile desktop add github:Kerberos255/dsh-channel-core

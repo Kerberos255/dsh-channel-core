@@ -34,7 +34,9 @@ Discord uses flat `/new`, `/stop`, `/status`, `/session`, `/answer`, `/prompt`, 
 
 ## Install
 
-Requires DSH 0.3.0-rc.4 or a compatible newer host with the peer services in [package.json](package.json), and credentials for each channel you choose to enable.
+Requires a compatible DSH host with the peer services in [package.json](package.json), and credentials for each channel you choose to enable.
+
+Current compatibility baseline: DSH `0.4.0-rc.1` (Node.js 24+). Workspace identity resolves through `workspaceRegistry.resolveByPath` and the official multi-directory environment model instead of the removed `Workspace.path` field. Channel session rotation is handled by LCM; Channel Core still migrates scheduled tasks when DSH's `/new` command changes sessions.
 
 ```sh
 dsh plugin --profile desktop add github:Kerberos255/dsh-channel-core

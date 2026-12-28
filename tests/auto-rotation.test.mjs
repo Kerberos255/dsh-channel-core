@@ -136,3 +136,30 @@ test('new boolean pending input after native observation cancels final rebind',a
   assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.next).n,0);
  }finally{h.close();}
 });
+
+test('verified handoff accepts pending or rejected candidates when the Dream artifact matches',async()=>{
+ const h=harness();
+ try{
+  h.memoryRow.result=JSON.stringify({state:'completed',staged:1,promoted:0,rejected:2,artifacts:[{path:'DREAMS.md',hash:h.artifactHash}]});
+  const result=await rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash});
+  assert.equal(result.rotated,true);
+ }finally{h.close();}
+});
+
+test('completed Dream with no memory change and no artifact is accepted without an artifact hash',async()=>{
+ const h=harness();
+ try{
+  h.memoryRow.result=JSON.stringify({state:'completed',staged:0,promoted:0,rejected:0,artifacts:[]});
+  const result=await rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:''});
+  assert.equal(result.rotated,true);
+ }finally{h.close();}
+});
+
+test('a no-artifact Dream run that claims memory changes is rejected',async()=>{
+ const h=harness();
+ try{
+  h.memoryRow.result=JSON.stringify({state:'completed',staged:1,promoted:0,rejected:0,artifacts:[]});
+  await assert.rejects(rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:''}),/没有可核验的归档产物/);
+  assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM bindings WHERE session_id=?').get(h.previous).n,2);
+ }finally{h.close();}
+});
