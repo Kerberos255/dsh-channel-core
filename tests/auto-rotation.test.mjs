@@ -9,7 +9,7 @@ import {routeKeys} from '../lib/routing.js';
 import {rotateTrustedDM} from '../lib/safe-rotate.js';
 import {isOwnerChannelSession} from '../lib/memory-access.js';
 
-function harness({extraScope=false,pending=false,seq=28,inboxPending=false,pendingDuringObservation=false}={}){
+function harness({extraScope=false,pending=false,seq=28,inboxPending=false,pendingDuringObservation=false,tasks=[]}={}){
  const inboxState={pending:inboxPending};
  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'dsh-binding-auto-'));
  const dreamText='confirmed dream report';
@@ -36,8 +36,14 @@ function harness({extraScope=false,pending=false,seq=28,inboxPending=false,pendi
  }
  if(pending)store.claim({key:'receipt-key',requestId:'request-key',sessionId:previous,origin:{},payload:{x:1}});
  const query={async observeSession(id){if(pendingDuringObservation&&id===previous)inboxState.pending=true;return{header:{id,cwd,agentPreset:'agent'},projections:{values:{agentPreset:'agent'}},events:[{seq}], [Symbol.dispose](){} }}};
- const core={closed:false,store,configFile:{value:{sharedDM:true}},coordinator:{tails:new Map()},commandTasks:new Map(),ctx:{get(name){return name==='sessionQuery'?query:name==='agents'?{get(){return{status:'idle',inbox:{hasPending:inboxState.pending}};}}:name==='memoryDreaming'?memoryDreaming:null;}}};
- return {cwd,store,core,scope,key,previous,next,artifactHash,memoryRunId,memoryRow,close(){store.close();fs.rmSync(cwd,{force:true,recursive:true});}};
+ const live=[...tasks];
+ const schedule={
+  async catalog(){return live.map(row=>({...row}));},
+  async create(sessionId,_input){const row={id:'schedule-dm-new-'+live.length,sessionId,status:'active',title:_input.title,prompt:_input.prompt,kind:'cron',scheduledAt:new Date(Date.now()+3600000).toISOString()};live.push(row);return row;},
+  async delete({sessionId,id}){const i=live.findIndex(row=>row.id===id&&row.sessionId===sessionId);if(i>=0)live.splice(i,1);return {id,deleted:true};},
+ };
+ const core={closed:false,store,configFile:{value:{sharedDM:true}},coordinator:{tails:new Map()},commandTasks:new Map(),ctx:{get(name){return name==='sessionQuery'?query:name==='agents'?{get(){return{status:'idle',inbox:{hasPending:inboxState.pending}};}}:name==='memoryDreaming'?memoryDreaming:name==='schedule'?schedule:null;}}};
+ return {cwd,store,core,scope,key,previous,next,artifactHash,memoryRunId,memoryRow,live,close(){store.close();fs.rmSync(cwd,{force:true,recursive:true});}};
 }
 
 test('atomic shared-DM switch moves Feishu and Discord together and preserves old native session',async()=>{
@@ -51,6 +57,16 @@ test('atomic shared-DM switch moves Feishu and Discord together and preserves ol
   assert.equal(h.store.db.prepare("SELECT COUNT(*) AS n FROM audit WHERE kind='auto-rotation'").get().n,1);
   assert.equal(h.store.db.prepare('SELECT COUNT(*) AS n FROM archived_dm_sessions WHERE session_id=?').get(h.previous).n,1);
   assert.equal(isOwnerChannelSession(h.store,h.previous,'owner'),true,'archived session keeps verified ownership for future memory source checks');
+ }finally{h.close();}
+});
+
+test('verified owner-DM rotation migrates active scheduled tasks to the successor session',async()=>{
+ const h=harness({tasks:[{id:'schedule-dm-old',sessionId:'session-old-12345',status:'active',kind:'cron',title:'私聊提醒',prompt:'p',expression:'0 9 * * *',scheduledAt:new Date(Date.now()+3600000).toISOString()}]});
+ try{
+  const result=await rotateTrustedDM(h.core,{previous:h.previous,next:h.next,ownerIdentityId:'owner',cwd:h.cwd,preset:'agent',expectedSeq:28,memoryRunId:h.memoryRunId,artifactHash:h.artifactHash});
+  assert.equal(result.rotated,true);
+  assert.deepEqual(h.live.map(row=>[row.sessionId,row.title]),[[h.next,'私聊提醒']]);
+  assert.equal(h.store.db.prepare('SELECT session_id FROM bindings WHERE session_id=? LIMIT 1').get(h.next).session_id,h.next);
  }finally{h.close();}
 });
 test('mixed-identity bindings never partially switch',async()=>{

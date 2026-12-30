@@ -23,20 +23,22 @@ function task(overrides = {}) {
   };
 }
 
-function fixture({ tasks = [], agentStatus, failCreate, uncertainCreate, failDelete, changeBindingsDuringCreate, archiveThrows } = {}) {
+function fixture({ tasks = [], agentStatus, failCreate, failCreateTitle, uncertainCreate, failDelete, changeBindingsDuringCreate, archiveThrows } = {}) {
   const store = new CoreStore(':memory:');
   const live = [...tasks];
   const archived = [];
   const calls = { created: [], deleted: [] };
+  let bindingsChanged = false;
 
   const schedule = {
     async catalog() { return live.map(row => ({ ...row })); },
     async create(sessionId, input) {
-      if (changeBindingsDuringCreate) {
+      if (changeBindingsDuringCreate && !bindingsChanged) {
+        bindingsChanged = true;
         changeBindingsDuringCreate();
       }
       if (uncertainCreate) { const e = new Error('timeout'); e.name = 'TimeoutError'; throw e; }
-      if (failCreate) { const e = new Error('boom'); e.code = 'create-failed'; throw e; }
+      if (failCreate || (failCreateTitle && input.title === failCreateTitle)) { const e = new Error('boom'); e.code = 'create-failed'; throw e; }
       const row = {
         id: 'schedule-' + randomUUID().slice(0, 8),
         sessionId, status: 'active', title: input.title, prompt: input.prompt,
@@ -158,6 +160,15 @@ test('a failed create blocks the route switch and keeps the old task', async () 
   assert.equal(f.archived.length, 0, 'and must never archive the old Session');
 });
 
+test('a partial create failure rolls the migrated tasks back before keeping the old binding', async () => {
+  const f = fixture({ tasks: [task({ title: '成功任务' }), task({ title: '失败任务' })], failCreateTitle: '失败任务' });
+  await assert.rejects(run(f), { code: 'migration-incomplete' });
+  assert.equal(f.store.db.prepare('SELECT session_id FROM bindings').get().session_id, previous);
+  assert.deepEqual(f.live.map(row => row.sessionId), [previous, previous]);
+  assert.deepEqual(f.live.map(row => row.title).sort(), ['成功任务', '失败任务'].sort());
+  assert.equal(f.archived.length, 0);
+});
+
 test('an uncertain create stops the migration and keeps the old task', async () => {
   const f = fixture({ tasks: [task()], uncertainCreate: true });
   await assert.rejects(run(f), { code: 'migration-uncertain' });
@@ -186,6 +197,8 @@ test('a binding change during migration aborts before switching traffic', async 
   } });
   await assert.rejects(run(conflict), { code: 'binding-changed' });
   assert.equal(conflict.store.db.prepare('SELECT session_id FROM bindings').get().session_id, previous);
+  assert.equal(conflict.live.some(row => row.sessionId !== previous), false, 'no migrated task may stay on the successor');
+  assert.equal(conflict.live.filter(row => row.sessionId === previous).length, 1, 'the original task is restored on the old session');
 });
 
 test('an archive refusal still switches and is reported', async () => {

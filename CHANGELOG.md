@@ -2,6 +2,17 @@
 
 This file holds historical behavior notes formerly embedded in README. For current setup and behavior, start with [README.md](README.md) or [简体中文](README.zh-CN.md).
 
+## 0.6.15
+
+- Rotation now migrates active scheduled tasks for verified owner DMs as well as groups/threads, and suppresses scheduler change notices for both sides via actor attribution.
+- If rotation fails after or during task migration (a new source event, partial create failure, binding conflict), migrated replacements are rolled back to the previous Session before the error propagates.
+- `/new` rollback covers partial create failures and rebind conflicts. Regression tests cover DM migration, source-change rollback, partial failure rollback and `/new` rollback.
+
+## 0.6.14
+
+- Group auto-rotation no longer loses its source-session cursor when migrating scheduled tasks: the replacement task is created with the target Session as actor, and the old task is deleted with its owning Session as actor, so DSH does not inject `[SCHEDULE CHANGE]` into either migrating Session.
+- Added a regression where a new-style Scheduler would advance the source Session sequence during migration, plus actor assertions for the compatibility adapter.
+
 ## 0.6.4
 
 - Pass the channel lifetime signal to native Session projection reads, fixing Feishu `/model` and `/think` on DSH rc.5 and the same Discord `/think` calls.

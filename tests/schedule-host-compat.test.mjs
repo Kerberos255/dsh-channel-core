@@ -18,10 +18,12 @@ test('new /new API maps only owned fixed-Session tasks and creates replacements 
   assert.equal(created.sessionId,'new');
   assert.deepEqual(writes[0][0].target,{kind:'session',sessionId:'new'});
   assert.equal(writes[0][0].timing.kind,'daily');
+  assert.equal(writes[0][1],'new');
   assert.equal((await api.delete({sessionId:'other',id:'a'})).deleted,false);
   assert.equal(writes.length,1);
   assert.equal((await api.delete({sessionId:'old',id:'a'})).deleted,true);
   assert.equal(writes[1][0].action,'delete');
+  assert.equal(writes[1][1],'old');
 });
 
 test('new /new migration refuses ambiguous deletions, no blind retry', async () => {
